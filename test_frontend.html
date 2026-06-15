@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CareerCoach Backend Tester</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f5f5f5;
+            color: #333;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        h1, h2 {
+            margin-top: 0;
+            color: #111;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+        input, select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background: #0066cc;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background: #0052a3;
+        }
+        button:disabled {
+            background: #999;
+            cursor: not-allowed;
+        }
+        pre {
+            background: #2b2b2b;
+            color: #a9b7c6;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+            white-space: pre-wrap;
+        }
+        .roadmap-item {
+            border-left: 4px solid #0066cc;
+            padding-left: 10px;
+            margin-bottom: 10px;
+            background: #f9f9f9;
+            padding: 10px 10px 10px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .text-sm { font-size: 14px; color: #666; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Backend Diagnostics Tester</h1>
+    <p>Use this simple interface to test the FastAPI backend at <code>http://127.0.0.1:8000</code>.</p>
+
+    <!-- Create Roadmap Section -->
+    <div class="card">
+        <h2>1. Generate a New Roadmap</h2>
+        <form id="createForm">
+            <div class="form-group">
+                <label for="goal">Goal</label>
+                <input type="text" id="goal" placeholder="e.g. Fullstack Developer" required>
+            </div>
+            <div class="form-group">
+                <label for="level">Current Level</label>
+                <select id="level" required>
+                    <option value="Beginner">Beginner</option>
+                    <option value="Intermediate">Intermediate</option>
+                    <option value="Advanced">Advanced</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="time">Time Commitment</label>
+                <select id="time" required>
+                    <option value="10 hours/week">10 hours/week</option>
+                    <option value="20 hours/week">20 hours/week</option>
+                    <option value="40+ hours/week">40+ hours/week</option>
+                </select>
+            </div>
+            <button type="submit" id="submitBtn">Generate (Calls Groq)</button>
+        </form>
+        <div id="createOutput" class="hidden">
+            <h4>Raw Response:</h4>
+            <pre id="createJson"></pre>
+        </div>
+    </div>
+
+    <!-- List Roadmaps Section -->
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h2 style="margin: 0;">2. All Roadmaps</h2>
+            <button id="refreshBtn" style="background: #4caf50;">Refresh List</button>
+        </div>
+        <div id="roadmapsList">
+            <p>Loading...</p>
+        </div>
+    </div>
+
+    <!-- Roadmap Details Section -->
+    <div class="card hidden" id="detailCard">
+        <h2>3. Roadmap Details</h2>
+        <button id="closeDetail" style="margin-bottom: 15px; background: #666; font-size: 12px; padding: 5px 10px;">Close Details</button>
+        <pre id="detailJson"></pre>
+    </div>
+</div>
+
+<script>
+    const API_BASE = "http://127.0.0.1:8000";
+
+    // 1. Generate Roadmap
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('submitBtn');
+        const outputWrap = document.getElementById('createOutput');
+        const outputJson = document.getElementById('createJson');
+        
+        btn.disabled = true;
+        btn.innerText = "Generating... Please wait";
+        outputWrap.classList.add('hidden');
+
+        const payload = {
+            goal: document.getElementById('goal').value,
+            current_level: document.getElementById('level').value,
+            time_commitment: document.getElementById('time').value
+        };
+
+        try {
+            const res = await fetch(`${API_BASE}/roadmaps/`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            
+            outputJson.innerText = JSON.stringify(data, null, 2);
+            outputWrap.classList.remove('hidden');
+            
+            // Refresh the list automatically
+            fetchRoadmaps();
+        } catch (err) {
+            outputJson.innerText = "Error: " + err.message;
+            outputWrap.classList.remove('hidden');
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Generate (Calls Groq)";
+        }
+    });
+
+    // 2. Fetch Roadmaps List
+    async function fetchRoadmaps() {
+        const listDiv = document.getElementById('roadmapsList');
+        try {
+            listDiv.innerHTML = '<p>Fetching...</p>';
+            const res = await fetch(`${API_BASE}/roadmaps/`);
+            if(!res.ok) throw new Error("HTTP " + res.status);
+            const data = await res.json();
+            
+            if (data.length === 0) {
+                listDiv.innerHTML = '<p class="text-sm">No roadmaps generated yet. Try creating one above.</p>';
+                return;
+            }
+
+            listDiv.innerHTML = '';
+            data.forEach(rm => {
+                const wrap = document.createElement('div');
+                wrap.className = 'roadmap-item';
+                wrap.innerHTML = `
+                    <div>
+                        <strong>${rm.title}</strong><br>
+                        <span class="text-sm">ID: ${rm.id} | Status: ${rm.status}</span>
+                    </div>
+                    <button onclick="fetchDetails(${rm.id})">View Details</button>
+                `;
+                listDiv.appendChild(wrap);
+            });
+        } catch (err) {
+            listDiv.innerHTML = `<p style="color: red;">Failed to connect to backend: ${err.message}</p>
+            <p class="text-sm">Make sure you ran <code>uvicorn main:app --reload</code> in the backend folder.</p>`;
+        }
+    }
+
+    // 3. Fetch Specific Roadmap details
+    window.fetchDetails = async function(id) {
+        const detailCard = document.getElementById('detailCard');
+        const detailJson = document.getElementById('detailJson');
+        
+        detailCard.classList.remove('hidden');
+        detailJson.innerText = "Loading milestone data...";
+        
+        try {
+            const res = await fetch(`${API_BASE}/roadmaps/${id}`);
+            const data = await res.json();
+            detailJson.innerText = JSON.stringify(data, null, 2);
+            detailCard.scrollIntoView({ behavior: 'smooth' });
+        } catch (err) {
+            detailJson.innerText = "Error fetching details: " + err.message;
+        }
+    };
+
+    document.getElementById('refreshBtn').addEventListener('click', fetchRoadmaps);
+    document.getElementById('closeDetail').addEventListener('click', () => {
+        document.getElementById('detailCard').classList.add('hidden');
+    });
+
+    // Initial load
+    fetchRoadmaps();
+</script>
+
+</body>
+</html>
